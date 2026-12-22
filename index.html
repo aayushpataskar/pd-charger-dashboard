@@ -80,7 +80,9 @@
       <div class="kv"><b id="kvVbus">–</b><span>VBUS switch</span></div>
       <div class="kv"><b id="kvMode">–</b><span>mode</span></div>
       <div class="kv"><b id="kvBatt">–</b><span>phone battery</span></div>
+      <div class="kv hidden" id="kvTempBox"><b id="kvTemp">–</b><span>board temperature</span></div>
     </div>
+    <p class="note hidden" id="guardNote"></p>
   </section>
 
   <section class="card">
@@ -130,6 +132,13 @@ const MODES = [
   ["45W", "45 W laptop", "5/9/15 V 3 A + PPS (no zener needed)"],
   ["60W", "60 W laptop", "5/9/15/20 V 3 A + PPS (needs 65 W input + 12 V zener)"],
 ];
+/* The texts above are for the prototype. The production board (it reports a temperature)
+   has the zener built in and a 5 V minimum. Unknown board = prototype texts, with the warning. */
+const PROD_DESC = {
+  "PPS": "5 V, 9 V, PPS 5–11 V 3 A",
+  "45W": "5/9/15 V 3 A + PPS (needs 45 W+ input)",
+  "60W": "5/9/15/20 V 3 A + PPS (needs 65 W input)",
+};
 const $ = id => document.getElementById(id);
 let transport = null;       // { send(text) }
 let rxBuf = "";
@@ -148,7 +157,7 @@ function renderModes() {
   for (const [id, name, desc] of MODES) {
     const b = document.createElement("button");
     b.className = "mode" + (state.mode === id ? " active" : "");
-    b.innerHTML = `<b>${name}</b><small>${desc}</small>`;
+    b.innerHTML = `<b>${name}</b><small>${(state.temp !== undefined && PROD_DESC[id]) || desc}</small>`;
     b.onclick = () => send("MODE " + id);
     $("modes").appendChild(b);
   }
@@ -166,6 +175,14 @@ function render() {
   $("kvVbus").textContent = s.vbus === "1" ? "ON" : "OFF";
   $("kvMode").textContent = s.mode || "–";
   $("kvBatt").textContent = s.batt !== undefined && s.batt !== "-1" ? s.batt + " %" : "–";
+  /* Only the production board reports these; hidden for the prototype. */
+  $("kvTempBox").classList.toggle("hidden", s.temp === undefined);
+  $("kvTemp").textContent = s.temp !== undefined && s.temp !== "-1" ? s.temp + " °C" : "–";
+  const why = { HOT: "Too hot: output is off until the board cools to 60 °C.",
+                FAULT: "Voltage or current fault: output is off, trying again shortly.",
+                SENSOR: "Temperature sensor not answering: output is off." }[s.guard];
+  $("guardNote").textContent = why || "";
+  $("guardNote").classList.toggle("hidden", !why);
   const lim = +(s.limit || 0);
   $("limitState").textContent = s.limited === "1" ? "limited · 5 V" : (lim ? "armed" : "off");
   $("limitState").className = "pill " + (s.limited === "1" ? "off" : (lim ? "on" : ""));
